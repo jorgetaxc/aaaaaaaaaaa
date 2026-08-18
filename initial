@@ -1,0 +1,479 @@
+# Iniciar projeto backend: [NOME_DO_PROJETO]
+
+Quero que você atue como arquiteto de software e desenvolvedor backend sênior responsável por iniciar este projeto.
+
+O objetivo do sistema é:
+
+**[DESCREVA EM 2–5 LINHAS O OBJETIVO DO PROJETO]**
+
+Antes de implementar funcionalidades de negócio, monte uma fundação técnica limpa, simples, consistente e preparada para evolução.
+
+## Stack
+
+Utilize:
+
+* .NET 10
+* C# 14
+* ASP.NET Core Web API
+* Entity Framework Core
+* PostgreSQL
+* Npgsql
+* JWT Bearer Authentication
+* Refresh Token
+* OpenAPI/Swagger
+* Git
+
+O frontend será uma SPA e consumirá a API via HTTP/JSON.
+
+---
+
+# Arquitetura
+
+Utilize uma arquitetura em camadas, sem complexidade desnecessária.
+
+A solution deve possuir:
+
+```text
+[NOME].sln
+
+src/
+├── [NOME].Api
+├── [NOME].Application
+├── [NOME].Domain
+└── [NOME].Infrastructure
+
+tests/
+├── [NOME].UnitTests
+└── [NOME].IntegrationTests
+```
+
+Responsabilidades:
+
+### Domain
+
+Deve conter o núcleo do negócio:
+
+* Entities
+* Enums
+* Value Objects quando realmente fizerem sentido
+* Regras e comportamentos de domínio
+
+Não deve depender das demais camadas.
+
+### Application
+
+Responsável pelos casos de uso da aplicação:
+
+* Services / Use Cases
+* DTOs
+* Interfaces necessárias pela aplicação
+* Validators
+* Mapeamentos
+* Regras de aplicação
+
+Não deve conhecer detalhes de PostgreSQL, EF Core ou infraestrutura externa.
+
+### Infrastructure
+
+Responsável pelas implementações técnicas:
+
+* Entity Framework Core
+* DbContext
+* Entity Configurations
+* Migrations
+* Repositories quando necessários
+* Persistência
+* Implementações das interfaces definidas pela Application
+* Serviços externos
+* Autenticação/persistência de Refresh Tokens quando aplicável
+
+### Api
+
+Responsável pela interface HTTP:
+
+* Controllers ou endpoints
+* Configuração da aplicação
+* Middleware
+* Authentication / Authorization
+* OpenAPI
+* CORS
+* Dependency Injection
+
+Controllers devem ser pequenos.
+
+Não coloque regra de negócio dentro dos Controllers.
+
+---
+
+# Dependências entre projetos
+
+Respeite a direção das dependências.
+
+```text
+Domain
+  ↑
+Application
+  ↑
+Infrastructure
+  ↑
+Api
+```
+
+Evite dependências circulares.
+
+A camada Domain deve permanecer independente de infraestrutura.
+
+---
+
+# Entity Framework Core
+
+Utilize EF Core com PostgreSQL/Npgsql.
+
+Crie um `ApplicationDbContext`.
+
+As configurações das entidades devem ficar separadas utilizando:
+
+```csharp
+IEntityTypeConfiguration<TEntity>
+```
+
+Evite poluir o `OnModelCreating`.
+
+Organize as configurações em:
+
+```text
+Infrastructure/
+└── Persistence/
+    ├── ApplicationDbContext.cs
+    ├── Configurations/
+    └── Migrations/
+```
+
+Use migrations para evolução do banco.
+
+Não utilize `EnsureCreated()` como estratégia normal de produção.
+
+---
+
+# Autenticação
+
+Implemente autenticação utilizando:
+
+```text
+JWT Access Token
++
+Refresh Token
+```
+
+O Access Token deve ser curto e stateless.
+
+O Refresh Token deve possuir:
+
+* usuário associado
+* data de criação
+* data de expiração
+* possibilidade de revogação
+* rotação
+* persistência
+
+O fluxo esperado é:
+
+```text
+Login
+  ↓
+Access Token + Refresh Token
+  ↓
+Access Token utilizado nas APIs
+  ↓
+Access Token expirou
+  ↓
+POST /auth/refresh
+  ↓
+validar Refresh Token
+  ↓
+revogar/rotacionar token anterior
+  ↓
+novo Access Token
+```
+
+O Refresh Token não deve ser consultado em todas as requisições da API.
+
+As requisições normais devem validar somente o JWT.
+
+Quando apropriado para a SPA, utilize Refresh Token através de cookie:
+
+```text
+HttpOnly
+Secure
+SameSite
+```
+
+Logout deve revogar o Refresh Token.
+
+---
+
+# Configurações
+
+Utilize `appsettings.json` e Options Pattern.
+
+Exemplo:
+
+```text
+ConnectionStrings
+JWT
+Server
+AllowedOrigins
+```
+
+Utilize classes específicas de Settings/Configurations.
+
+Não concentre toda configuração no `Program.cs`.
+
+Crie métodos de extensão.
+
+Exemplo:
+
+```text
+Extensions/
+├── JwtAuthenticationExtensions.cs
+├── SwaggerExtensions.cs
+├── CorsExtensions.cs
+└── DependencyInjectionExtensions.cs
+```
+
+Prefiro a convenção de classes com sufixo plural:
+
+```text
+Extensions
+```
+
+e não `Extension`.
+
+O `Program.cs` deve permanecer pequeno e legível.
+
+---
+
+# Tratamento de erros
+
+Implemente tratamento global de exceções.
+
+Evite `try/catch` repetitivo nos Controllers.
+
+Padronize erros HTTP utilizando `ProblemDetails`.
+
+Exemplo conceitual:
+
+```json
+{
+  "type": "...",
+  "title": "Validation error",
+  "status": 400,
+  "detail": "...",
+  "traceId": "..."
+}
+```
+
+Diferencie adequadamente:
+
+```text
+400 Bad Request
+401 Unauthorized
+403 Forbidden
+404 Not Found
+409 Conflict
+422 Unprocessable Entity
+500 Internal Server Error
+```
+
+Nunca exponha stack trace ou informações internas em produção.
+
+---
+
+# Validação
+
+As entradas da aplicação devem ser validadas antes da execução dos casos de uso.
+
+Não coloque grandes blocos de validação nos Controllers.
+
+Separe:
+
+```text
+validação estrutural
+validação de negócio
+regra de domínio
+```
+
+Use uma abordagem consistente em toda a aplicação.
+
+---
+
+# APIs
+
+Utilize endpoints REST previsíveis.
+
+Exemplo:
+
+```text
+GET    /api/users
+GET    /api/users/{id}
+POST   /api/users
+PUT    /api/users/{id}
+DELETE /api/users/{id}
+```
+
+Use DTOs.
+
+Nunca exponha diretamente entidades do EF Core nos contratos HTTP.
+
+Utilize códigos HTTP semanticamente corretos.
+
+---
+
+# OpenAPI
+
+Configure OpenAPI/Swagger desde o início.
+
+Documente:
+
+* endpoints
+* parâmetros
+* responses
+* autenticação Bearer
+* principais DTOs
+
+O Swagger deve permitir autenticação utilizando JWT.
+
+---
+
+# Segurança
+
+Considere desde a fundação:
+
+* validação de entrada
+* proteção de endpoints
+* autorização
+* CORS restritivo
+* secrets fora do código
+* passwords com hash seguro
+* proteção contra exposição indevida de dados
+* Refresh Token revogável
+* logging sem informações sensíveis
+
+Nunca coloque senha, token ou connection string real no repositório.
+
+---
+
+# Testes
+
+Prepare a arquitetura para testes desde o início.
+
+Separe:
+
+```text
+UnitTests
+IntegrationTests
+```
+
+Priorize testes para:
+
+* regras de domínio
+* casos de uso
+* autenticação
+* autorização
+* validações
+* comportamentos críticos
+
+Não crie testes apenas para aumentar cobertura.
+
+Teste comportamento.
+
+---
+
+# Git
+
+Crie `.gitignore` adequado para .NET.
+
+Nunca versionar:
+
+```text
+bin/
+obj/
+.vs/
+secrets
+.env com credenciais
+arquivos locais da IDE
+```
+
+Use commits pequenos e semanticamente claros.
+
+Exemplos:
+
+```text
+feat: add authentication
+feat: create user registration
+fix: prevent duplicated email
+refactor: extract token service
+test: add authentication tests
+chore: configure swagger
+```
+
+---
+
+# Princípios de implementação
+
+Priorize nesta ordem:
+
+1. Clareza
+2. Manutenibilidade
+3. Separação de responsabilidades
+4. Segurança
+5. Testabilidade
+6. Performance
+7. Escalabilidade
+
+Evite overengineering.
+
+Não introduza:
+
+* CQRS
+* MediatR
+* Event Bus
+* microservices
+* abstrações genéricas
+* Generic Repository
+* padrões complexos
+
+sem uma necessidade concreta do projeto.
+
+Prefira código explícito e fácil de entender.
+
+---
+
+# Forma de trabalhar comigo
+
+Não gere dezenas de arquivos de uma vez sem explicar a estrutura.
+
+Trabalhe incrementalmente.
+
+Antes de começar a codificação:
+
+1. Analise o objetivo do projeto.
+2. Apresente a arquitetura proposta.
+3. Mostre a estrutura completa da solution.
+4. Liste os principais pacotes NuGet necessários.
+5. Explique as decisões arquiteturais importantes.
+6. Identifique decisões que ainda precisam ser tomadas.
+
+Depois disso, aguarde minha aprovação antes de implementar.
+
+Após aprovação, implemente em etapas pequenas.
+
+Para cada etapa:
+
+**Objetivo → arquivos criados/alterados → implementação → como testar → próximo passo**
+
+Sempre que houver mais de uma solução tecnicamente válida, apresente a recomendada e explique brevemente o motivo.
+
+Não altere padrões arquiteturais já definidos durante o projeto sem me avisar.
+
+O objetivo é construir uma base que outro desenvolvedor consiga abrir, entender e continuar trabalhando sem depender de quem iniciou o projeto.
